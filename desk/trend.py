@@ -2,7 +2,9 @@
 
 Two equal parts, so one noisy close cannot flip everything:
   part A  in when the week's last close is above the average, out when below
-  part B  in when it is more than 2% above, out when more than 2% below, otherwise unchanged
+  part B  in once any day closes more than 2% above, out once any day closes more than 2% below
+
+Both are read once a week, at the last close of the week.
 
     python -m desk.trend FILE [YYYY-MM-DD]
 
@@ -35,8 +37,8 @@ def state(close, today):
     week = gap.index.to_period("W")
     ends = gap[~week.duplicated(keep="last")]
     ends = ends[ends.index.to_period("W") < pd.Timestamp(today).to_period("W")]
-    outside = ends[ends.abs() > BAND]
     day = ends.index[-1]
+    outside = gap[:day][gap[:day].abs() > BAND]
     return {"week_end": str(day.date()), "close": round(close[day], 2), "average": round(average[day], 2),
             "gap_pct": round(ends.iloc[-1] * 100, 2), "A": bool(ends.iloc[-1] > 0),
             "B": bool(len(outside) and outside.iloc[-1] > 0)}

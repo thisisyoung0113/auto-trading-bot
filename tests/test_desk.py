@@ -197,5 +197,7 @@ def test_weekly_trend_parts():
     assert (after(104)["A"], after(104)["B"]) == (True, True)
     assert (after(104, 99.5)["A"], after(104, 99.5)["B"]) == (False, True)   # small dip: B stays in
     assert (after(104, 95)["A"], after(104, 95)["B"]) == (False, False)
+    c = flat.copy(); c.iloc[-10:-5] = 104; c.iloc[-4] = 95       # out on one midweek close below the band
+    assert state(c, days[-1] + pd.Timedelta(days=4))["B"] is False
     c = flat.copy(); c.iloc[-5:] = 110
     assert state(c, days[-1])["A"] is False                       # an unfinished week does not count
