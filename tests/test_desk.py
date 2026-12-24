@@ -182,3 +182,20 @@ def test_candle_with_a_hole_fails_the_data_check(hourly):
     j = NAMES.index("DATA")
     assert not p.passed[i:i + BARS_PER_DAY, k, j].any()
     assert p.passed[i + BARS_PER_DAY, k, j] and p.passed[i, 0, j]
+
+
+def test_weekly_trend_parts():
+    from desk.trend import state
+    days = pd.bdate_range("2024-01-01", periods=300)              # the last day is a Friday
+    flat = pd.Series(100.0, days)
+    def after(*weeks):
+        c = flat.copy()
+        for i, price in enumerate(weeks):                         # one price for each of the last weeks
+            c.iloc[len(c) - 5 * (len(weeks) - i):] = price
+        return state(c, days[-1] + pd.Timedelta(days=4))          # asked on the next Tuesday
+    assert (after(101)["A"], after(101)["B"]) == (True, False)    # a little above: only A
+    assert (after(104)["A"], after(104)["B"]) == (True, True)
+    assert (after(104, 99.5)["A"], after(104, 99.5)["B"]) == (False, True)   # small dip: B stays in
+    assert (after(104, 95)["A"], after(104, 95)["B"]) == (False, False)
+    c = flat.copy(); c.iloc[-5:] = 110
+    assert state(c, days[-1])["A"] is False                       # an unfinished week does not count
