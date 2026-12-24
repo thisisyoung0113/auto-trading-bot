@@ -123,8 +123,7 @@ class Desk:
                            "STOP" if first else "SELL")
 
         # 3. Value the account at the close.
-        last = np.where(np.isnan(c), px.close[i - 1] if i else c, c)
-        eq = self.value(last)
+        eq = self.value(px.mark[i])
         self.peak = max(self.peak, eq)
         day = int(t_open // 86400)
         if day != self.day:
@@ -181,6 +180,10 @@ class Desk:
         for i in range(start, stop):
             self.step(i, px, None if enter is None else enter[i], None if leave is None else leave[i])
         return self
+
+    def snapshot(self):
+        """What the dashboard shows for this candle besides the event list."""
+        return {"masks": self.masks, "stops": {s: p.stop for s, p in self.positions.items()}}
 
     # ---- saving the live account ---------------------------------------
     def dump(self):

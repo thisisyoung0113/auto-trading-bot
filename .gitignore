@@ -1,4 +1,6 @@
-data/
+# downloaded prices, and the page's copy of them: `python -m desk update` makes both
+/data/
+/web/data/
 __pycache__/
 *.pyc
 .pytest_cache/

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Paper trading desk</title>
+<meta name="claude:search" content="A dark, yellow-on-black crypto trading terminal that replays a simulated account over real 2025-2026 prices. A rotating radar scans nine coins with twelve rule checks, next to rankings, candle charts, a robot race, signal and trade logs, and profit against holding Bitcoin. Also called a paper trading dashboard or trading bot cockpit.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <canvas id="logo" width="128" height="128" aria-hidden="true"></canvas>
+  <div class="name">
+    <h1>Auto Trading Bot <span>Paper Desk</span></h1>
+    <p><i class="dot"></i><time id="day">Loading</time><span id="clock"></span><b id="simulated">SIMULATED</b><span id="opened"></span></p>
+  </div>
+  <div class="money">
+    <p><span id="last" class="up"></span><span class="faint">BALANCE</span></p>
+    <strong id="balance">$1,000.00</strong>
+    <p id="tally">&nbsp;</p>
+  </div>
+</header>
+
+<nav aria-label="Account">
+  <a href="#replay" id="tab-replay">Replay 2025–2026</a>
+  <a href="#paper" id="tab-paper">Paper account</a>
+  <p id="note" role="status">Loading prices…</p>
+</nav>
+
+<main>
+  <section class="panel scanner">
+    <h2 class="mono">MARKET SCANNER <small>12 CHECKS</small><em id="check-now"></em><span id="check-bars" aria-hidden="true"></span><b id="state"><i class="dot"></i>scanning</b></h2>
+    <canvas id="radar" role="img" aria-label="Radar with nine coins around twelve checks. Tap a coin to pin it. The rankings table holds the same coins."></canvas>
+    <div class="why"><p id="why"></p><ul id="checks"></ul></div>
+  </section>
+
+  <section class="panel ranks">
+    <h2>Coin rankings <small class="mono">9 COINS / 4 HOURS</small></h2>
+    <div class="table">
+      <div class="head"><span>Coin</span><span>24h</span><span>Vol.</span><span>Buys</span><span>Score</span><span>Trend</span></div>
+      <div id="rows" role="group" aria-label="Coins, ranked by score. Press one to pin it."></div>
+    </div>
+    <p class="mono foot"><b id="rank-coin"></b><span id="rank-of"></span><span id="rank-price"></span></p>
+  </section>
+
+  <section class="panel race">
+    <canvas id="race" role="img" aria-label="Nine robots run in order of score, leader on the right. Signs show buys and sales; triangles show blocked signals."></canvas>
+  </section>
+
+  <dl class="kpis">
+    <div><dt>CANDLES READ</dt><dd id="k-candles">0</dd></div>
+    <div><dt>CHECKS RUN</dt><dd id="k-checks">0</dd></div>
+    <div><dt>BOUGHT</dt><dd id="k-bought" class="up">0</dd></div>
+    <div><dt>BLOCKED</dt><dd id="k-blocked" class="down">0</dd></div>
+    <div><dt>TOP SCORE</dt><dd id="k-top" class="warm">0.00</dd></div>
+  </dl>
+
+  <section class="panel chart" id="chart-a"><h2></h2><div class="plot"><canvas role="img"></canvas><div class="tip" hidden></div></div></section>
+  <section class="panel chart" id="chart-b"><h2></h2><div class="plot"><canvas role="img"></canvas><div class="tip" hidden></div></div></section>
+
+  <div class="bottom">
+    <section class="panel verdict">
+      <h2 class="mono">DESK VERDICT</h2>
+      <p id="plate" class="plate">WAIT</p>
+      <p id="verdict-coin"></p>
+      <p id="verdict-why" class="mono"></p>
+      <h3 class="mono">OPEN POSITIONS <span id="open-count"></span></h3>
+      <ul id="positions"></ul>
+    </section>
+    <section class="panel log"><h2>Signal log <small class="mono" id="n-signals"></small></h2><ol id="signals" tabindex="0" aria-label="Signals, newest first"></ol></section>
+    <section class="panel log"><h2>Trade log <small class="mono" id="n-trades"></small></h2><ol id="trades" tabindex="0" aria-label="Trades, newest first"></ol></section>
+    <section class="panel coins"><h2>Best and worst coins</h2><ul id="by-coin"></ul></section>
+    <section class="panel stats">
+      <dl class="mono"><div><dt>Win rate</dt><dd id="s-win">—</dd></div><div><dt>Worst drop</dt><dd id="s-drop">—</dd></div><div><dt>Costs paid</dt><dd id="s-cost">—</dd></div></dl>
+      <div class="net"><h2>Net P&amp;L <small class="mono" id="s-count"></small></h2><p class="keys"><b id="s-net"></b><span id="s-btc"></span></p><canvas id="profit" role="img" aria-label="Net profit of the desk against holding Bitcoin"></canvas></div>
+    </section>
+  </div>
+
+  <section class="evidence">
+    <h2>Does it work? Not proven yet.</h2>
+    <div id="evidence"></div>
+    <p>Prices are real: Binance’s public archive, one candle every four hours. Trades are simulated and pay 1% on each side, about what Robinhood’s default crypto routing keeps. No broker is connected. The nine coins were picked today, knowing which ones survived, and that flatters the desk’s past results.</p>
+  </section>
+</main>
+
+<div class="player" id="player" hidden>
+  <button id="play" aria-label="Pause"></button>
+  <label for="seek"><span id="seek-day"></span><input id="seek" type="range" min="0" max="1" value="0" step="1" aria-label="Position in the replay"></label>
+  <button id="speed" aria-label="Replay speed">1 week/s</button>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

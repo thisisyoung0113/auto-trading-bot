@@ -51,6 +51,7 @@ class Panel:
     high: np.ndarray
     low: np.ndarray
     close: np.ndarray
+    mark: np.ndarray         # last known close, to value positions through a data gap
     dollars: np.ndarray
     atr: np.ndarray          # average daily range, in price units
     slow: np.ndarray
@@ -116,6 +117,6 @@ def panel(candles, rules=Rules()):
     a = lambda x: x.to_numpy(float)
     return Panel(
         t=((idx - pd.Timestamp(0)) // pd.Timedelta(seconds=1)).to_numpy(),
-        open=a(o), high=a(h), low=a(l), close=a(c), dollars=a(usd), atr=a(atr),
+        open=a(o), high=a(h), low=a(l), close=a(c), mark=a(c.ffill()), dollars=a(usd), atr=a(atr),
         slow=a(slow), fast=a(fast), change=a(c / prev - 1), volume_x=a(volume_x),
         buyers=a(buyers), score=a(score), passed=passed, momentum=a(momentum))

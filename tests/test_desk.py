@@ -1,6 +1,7 @@
 """What must stay true for the numbers on the dashboard to mean anything."""
 
 import json
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -52,6 +53,7 @@ def flat(px_like, **rows):
     p.close_time = lambda i: int(p.t[i]) + 4 * 3600
     for k, v in rows.items():
         getattr(p, k)[:, 0] = v
+    p.mark = pd.DataFrame(p.close).ffill().to_numpy()
     return p
 
 
@@ -90,16 +92,19 @@ def test_first_stop_loses_about_the_planned_risk():
 
 
 def test_never_sees_the_future(hourly, px):
-    """Cut the data at any point: everything decided before the cut is identical."""
+    """Cut the data at any point: every reading and decision before the cut is identical."""
     whole = run(px)
     assert sum(e["kind"] == "BUY" for e in whole.events) > 20
     for cut in (1300, 1801, 2222):
         t_cut = pd.Timestamp(int(px.t[cut]), unit="s")
         short = panel(data.candles(hourly[hourly.ts < t_cut]))
-        part = run(short)
         assert len(short) == cut
+        for name, full in vars(px).items():           # all of it, the newest candle included
+            np.testing.assert_allclose(vars(short)[name], full[:cut], rtol=1e-9, err_msg=name)
+        part, same = run(short), run(px, cut)
         assert part.equity == pytest.approx(whole.equity[:len(part.equity)])
         assert part.events == [e for e in whole.events if e["i"] < cut]
+        assert (part.masks, part.orders) == (same.masks, same.orders)
 
 
 def test_live_account_matches_one_long_run(px):
@@ -140,6 +145,28 @@ def test_loss_limits_stop_new_trades():
 def test_limits_cannot_be_edited():
     with pytest.raises(Exception):
         Desk(Plan("t")).limits.risk_per_trade = 0.5
+
+
+def test_a_long_data_gap_keeps_the_last_known_value():
+    gone = [100, 100, np.nan, np.nan, 100]
+    p = flat(None, open=gone, high=gone, low=gone, close=gone)
+    d = Desk(Plan("t"), Costs(0, 0)).run(p, 0, 5, only_btc(5, 0))
+    assert [v for _, v in d.equity] == pytest.approx([START_BALANCE] * 5)
+    assert "BTC" in d.positions
+
+
+def test_new_year_does_not_lose_december():
+    """A month's file is published days after the month ends, so its days are asked for one by one."""
+    names = [j[1] for j in data._jobs(date(2027, 1, 1)) if j[0] == "BTC"]
+    assert names[-31:] == [f"BTCUSDT-1h-2026-12-{d:02}.zip" for d in range(1, 32)]
+    assert names[-32] == "BTCUSDT-1h-2026-11.zip"
+    assert len(names) == len(set(names))
+
+
+def test_a_day_counts_only_when_every_coin_has_it(hourly):
+    last = hourly.ts.max().normalize()
+    late = hourly[~((hourly.symbol == "LTC") & (hourly.ts >= last))]
+    assert all(c.index[-1] < last for c in data.candles(late).values())
 
 
 def test_archive_times_in_ms_and_us():

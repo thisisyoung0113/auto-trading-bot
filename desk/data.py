@@ -77,10 +77,12 @@ def _load(job):
 
 
 def _jobs(today):
-    """Whole months as monthly files, the current month as daily files."""
+    """Older months as monthly files; this month and the last one as daily files,
+    because a month's file only appears about a week after the month has ended."""
+    recent = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
     for s in MARKETS:
         d = FIRST_DAY
-        while (d.year, d.month) < (today.year, today.month):
+        while d < recent:
             n = f"{s}USDT-1h-{d:%Y-%m}.zip"
             yield s, n, f"{ARCHIVE}/monthly/klines/{s}USDT/1h/{n}"
             d = (d.replace(day=28) + timedelta(days=4)).replace(day=1)
@@ -127,6 +129,7 @@ def candles(df, hours=BAR_HOURS):
     in rising hours.
     """
     out = {}
+    df = df[df["ts"] <= df.groupby("symbol")["ts"].max().min()]     # wait for all nine coins
     df = df.assign(up=df["dollars"].where(df["close"] >= df["open"], 0.0))
     for s, g in df.groupby("symbol"):
         r = g.set_index("ts").resample(f"{hours}h", origin="epoch")

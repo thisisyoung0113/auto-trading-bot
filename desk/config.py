@@ -45,3 +45,6 @@ class Limits:
 
 
 START_BALANCE = 1_000.00
+
+# The forward paper account opened at this moment, after the rules were frozen.
+PAPER_START = "2026-12-24"
