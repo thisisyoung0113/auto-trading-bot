@@ -88,6 +88,7 @@ function look(time) {
 
 // ---- drawing the page ------------------------------------------------------
 const rows = {};
+let order = [], ordered = 0;          // the table changes places at most every 0.7 s, so moving rows can settle
 function buildRows() {
   for (const s of symbols) {
     const b = el('button', 'row'); b.dataset.s = s;
@@ -99,7 +100,8 @@ function buildRows() {
 }
 
 function drawRanks() {
-  now.order.forEach((s, r) => {
+  if (dirty || performance.now() - ordered > 700) { order = now.order; ordered = performance.now(); }
+  order.forEach((s, r) => {
     const { b, cells, line } = rows[s], c = coins[s], up = c.change[k] >= 0;
     b.style.setProperty('--r', r); b.classList.toggle('focus', s === focus); b.setAttribute('aria-pressed', s === pin);
     put(cells[1], percent(c.change[k] ?? 0)); cells[1].className = up ? 'up' : 'down';
@@ -109,7 +111,7 @@ function drawRanks() {
     line.setAttribute('points', seg.map((v, i) => `${(i / (seg.length - 1) * 90).toFixed(1)},${(21 - (v - lo) / (hi - lo || 1) * 18).toFixed(1)}`).join(' '));
     line.setAttribute('stroke', seg.at(-1) >= seg[0] ? '#f7dd3b' : '#f2545b');
   });
-  put($('rank-coin'), focus); put($('rank-of'), `RANK ${now.order.indexOf(focus) + 1} / ${symbols.length}`); put($('rank-price'), '$' + price(coins[focus].c[k]));
+  put($('rank-coin'), focus); put($('rank-of'), `RANK ${order.indexOf(focus) + 1} / ${symbols.length}`); put($('rank-price'), '$' + price(coins[focus].c[k]));
 }
 
 function drawChecks() {
@@ -169,7 +171,10 @@ function drawLog(id, list, none) {
     b.append(el('time', '', asStamp.format(e.t * 1000)), el('span', 'tag', e.kind), badge(e.symbol), el('b', '', e.symbol),
       e.kind === 'BUY' ? el('span', 'side', `size ${Math.round(e.size * 100)}%`) : e.kind === 'BLOCK' ? el('span', 'side', 'skip') : el('span', 'side ' + sign(e.pnl), money(e.pnl)),
       el('span', 'reason', '↳ ' + e.why));
-    b.onclick = () => { play(false); pin = e.symbol; go(Math.min(account.end, e.i + 6)); };
+    b.onclick = () => {
+      play(false); pin = e.symbol; go(Math.min(account.end, e.i + 6));
+      $('chart-a').scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });      // on a phone the chart is further up
+    };
     li.append(b); return li;
   }) : [el('li', 'empty', none)]));
   ol.scrollTop = 0;
@@ -233,7 +238,7 @@ function icon() {
   $('play').dataset.i = name; $('play').innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${ICON[name]}"/></svg>`;
   $('play').setAttribute('aria-label', { play: 'Play', pause: 'Pause', again: 'Replay from the start' }[name]);
 }
-function play(on) { if (on && k >= account.end) { pin = null; go(account.start); } playing = on; icon(); }
+function play(on) { if (on && k >= account.end) { pin = null; go(account.start); } playing = on; dirty = true; icon(); }
 
 let dirty = true, last = performance.now(), drawn = 0, painted = 0, scanner, race, chartA, chartB, profit;
 function advance(dt, time) {
@@ -249,7 +254,7 @@ function advance(dt, time) {
     if (e.kind !== 'BLOCK') { to = pos = e.i; hold = time + 420; }          // stop on this candle long enough to be seen
   }
   if (to !== k) { k = to; now = at(k); moved = true; }
-  if (k >= account.end) { playing = false; icon(); }
+  if (k >= account.end) play(false);
 }
 let moved = false;
 function frame(time) {
