@@ -12,7 +12,7 @@ pip install -r requirements.txt
 python -m desk serve
 ```
 
-然后在浏览器打开 http://localhost:8000 。第一次会先下载 2020 年以来的价格，之后每小时检查一次有没有新价格。
+然后在浏览器打开 http://localhost:8000 。第一次会先下载 2020 年以来的价格，大约一两分钟；之后每小时检查一次有没有新价格。
 
 页面有两个标签：
 
