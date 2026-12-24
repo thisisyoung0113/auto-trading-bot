@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Paper trading desk</title>
-<meta name="claude:search" content="A dark, yellow-on-black crypto trading terminal that replays a simulated account over real 2025-2026 prices. A rotating radar scans nine coins with twelve rule checks, next to rankings, candle charts, a robot race, signal and trade logs, and profit against holding Bitcoin. Also called a paper trading dashboard or trading bot cockpit.">
+<meta name="claude:search" content="A dark, yellow-on-black crypto trading terminal that replays a simulated account over real 2025-2026 prices. A rotating radar scans nine coins with twelve rule checks, next to rankings, candle charts, a robot race, signal and trade logs, and profit against holding Bitcoin. An optional tab shows the viewer’s own Robinhood account, read-only. Also called a paper trading dashboard or trading bot cockpit.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,23 +15,62 @@
 <header>
   <canvas id="logo" width="128" height="128" aria-hidden="true"></canvas>
   <div class="name">
-    <h1>Auto Trading Bot <span>Paper Desk</span></h1>
-    <p><i class="dot"></i><time id="day">Loading</time><span id="clock"></span><b id="simulated">SIMULATED</b><span id="opened"></span></p>
+    <h1>Auto Trading Bot <span id="desk-name">Paper Desk</span></h1>
+    <p><i class="dot"></i><time id="day">Loading</time><span id="clock"></span><b id="simulated"></b><span id="opened"></span></p>
   </div>
   <div class="money">
     <p><span id="last" class="up"></span><span class="faint">BALANCE</span></p>
-    <strong id="balance">$1,000.00</strong>
+    <strong id="balance">—</strong>
     <p id="tally">&nbsp;</p>
   </div>
 </header>
 
 <nav aria-label="Account">
-  <a href="#replay" id="tab-replay">Replay 2025–2026</a>
-  <a href="#paper" id="tab-paper">Paper account</a>
-  <p id="note" role="status">Loading prices…</p>
+  <a href="#live" id="tab-live" hidden>Real money</a>
+  <a href="#replay" id="tab-replay">Replay <span class="year">2025–2026</span></a>
+  <a href="#paper" id="tab-paper">Paper <span class="word">account</span></a>
+  <p id="note" role="status">Loading…</p>
 </nav>
 
-<main>
+<main id="real" hidden>
+  <section class="panel notice" id="notice" role="alert" hidden><p id="notice-text"></p><button id="again">Try again</button></section>
+
+  <section class="panel">
+    <h2>Where the money is <small class="mono" id="put"></small></h2>
+    <div id="split" aria-hidden="true"></div>
+    <ul id="holdings"></ul>
+  </section>
+
+  <section class="panel rule">
+    <h2>What the rule does next <small class="mono">CHECKED WEEKLY</small></h2>
+    <canvas id="gauge" role="img"></canvas>
+    <p id="rule-now"></p>
+    <ul id="rule-parts"></ul>
+    <p id="rule-next"></p>
+  </section>
+
+  <section class="panel chart" id="growth">
+    <h2>Growth of $100 <small class="legend"><i class="yellow">This account</i><i>All in the S&amp;P 500</i></small></h2>
+    <div class="plot"><canvas role="img"></canvas><div class="tip" hidden></div></div>
+    <p class="caption" id="growth-note"></p>
+  </section>
+
+  <section class="panel chart" id="trend">
+    <h2>S&amp;P 500, one year <small class="legend"><i class="yellow">Price</i><i class="dashed">200-day average</i></small></h2>
+    <div class="plot"><canvas role="img"></canvas><div class="tip" hidden></div></div>
+    <p class="caption">Shaded: within 2% of the average. The bar underneath shows how much of the 2× fund the rule asked for: <i class="swatch none">none</i> <i class="swatch one">one part</i> <i class="swatch both">both parts</i></p>
+  </section>
+
+  <section class="panel log"><h2>Orders <small class="mono" id="n-orders"></small></h2><ol id="orders" tabindex="0" aria-label="Orders, newest first"></ol></section>
+
+  <section class="explain">
+    <h2>This one is real money.</h2>
+    <p>Balance, holdings, prices and orders come from Robinhood each time the page is open. The page can only read. Orders are placed by Claude’s weekly check, never from here.</p>
+    <p>The 2× fund moves about twice as far as the S&amp;P 500 every day, up and down. The rule tries to be out of it during long falls. In past prices that helped a little, and it can still lose money.</p>
+  </section>
+</main>
+
+<main id="desk">
   <section class="panel scanner">
     <h2 class="mono">MARKET SCANNER <small>12 CHECKS</small><em id="check-now"></em><span id="check-bars" aria-hidden="true"></span><b id="state"><i class="dot"></i>scanning</b></h2>
     <canvas id="radar" role="img" aria-label="Radar with nine coins around twelve checks. Tap a coin to pin it. The rankings table holds the same coins."></canvas>
@@ -83,7 +122,7 @@
   <section class="evidence">
     <h2>Does it work? Not proven yet.</h2>
     <div id="evidence"></div>
-    <p>Prices are real: Binance’s public archive, one candle every four hours. Trades are simulated and pay 1% on each side, about what Robinhood’s default crypto routing keeps. No broker is connected. The nine coins were picked today, knowing which ones survived, and that flatters the desk’s past results.</p>
+    <p>Prices are real: Binance’s public archive, one candle every four hours. Trades are simulated and pay 1% on each side, about what Robinhood’s default crypto routing keeps. None of them reaches a broker. The nine coins were picked today, knowing which ones survived, and that flatters the desk’s past results.</p>
   </section>
 </main>
 

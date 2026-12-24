@@ -1,15 +1,11 @@
-// The page is a pure view: `at(k)` works out the account at candle k from the
-// engine's own event list, and everything on screen is drawn from that.
-import { COLORS, head, money, percent, price } from './draw.js';
+// The replay and the paper account are a pure view: `at(k)` works out the account at candle k from the
+// engine's own event list, and everything on screen is drawn from that. The real-money tab is in live.js.
+import { $, badge, el, head, money, percent, price, put, sign } from './draw.js';
 import { Scanner } from './scanner.js';
 import { Race } from './race.js';
 import { Candles, Profit } from './charts.js';
+import * as real from './live.js';
 
-const $ = id => document.getElementById(id);
-const put = (el, v) => { if (el.textContent !== String(v)) el.textContent = v; };
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const badge = s => { const b = el('span', 'badge', s.slice(0, 2)); b.ariaHidden = 'true'; b.style.background = COLORS[s]; return b; };
-const sign = v => (v < 0 ? 'down' : 'up');
 const utc = o => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o });
 const asDay = utc({ month: 'short', day: 'numeric', year: 'numeric' }), asClock = utc({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const asStamp = utc({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -256,8 +252,10 @@ function advance(dt, time) {
   if (to !== k) { k = to; now = at(k); moved = true; }
   if (k >= account.end) play(false);
 }
-let moved = false;
+let moved = false, running = false;
+function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
 function frame(time) {
+  if (tab() === 'live') { running = false; return; }
   const dt = Math.min(.1, (time - last) / 1000); last = time;
   advance(dt, time);
   if (dirty || time - drawn > 125) {
@@ -275,23 +273,40 @@ function frame(time) {
   requestAnimationFrame(frame);
 }
 
-const tab = () => (location.hash === '#paper' ? 'paper' : 'replay');
+// ---- the three tabs --------------------------------------------------------
+const TABS = ['live', 'replay', 'paper'];
+let book = null, desk = null;          // settings of the real-money tab, which only a private copy of the page has; the desk, once started
+function tab() { const t = location.hash.slice(1); return TABS.includes(t) && (book || t !== 'live') ? t : book ? 'live' : 'replay'; }
+
 async function show() {
-  const name = tab(), data = await load(name);
-  if (name !== tab()) return;                       // the other tab was pressed while this one loaded
-  for (const t of ['replay', 'paper']) t === name ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current');
-  setAccount(data); pin = null; playing = false;
-  go(name === 'replay' && !calm ? account.start : account.end);
-  const [since, until] = [account.start, account.end].map(i => (coins.BTC.t0 + (i + 1) * step) * 1000);
-  put($('note'), name === 'replay' ? 'Real prices, simulated trades. The rules were frozen before this period was looked at.'
-    : account.events.some(e => e.kind === 'BUY') ? `Running forward since ${asDay.format(since)}. Prices through ${asStamp.format(until)} UTC.`
-    : `Opened ${asDay.format(since)}. Prices through ${asStamp.format(until)} UTC. Nothing has passed all 12 checks yet.`);
-  if (name === 'replay' && !calm) play(true); icon();
+  const name = tab(), isReal = name === 'live';
+  for (const t of TABS) t === name ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current');
+  $('real').hidden = !isReal; $('desk').hidden = isReal; document.body.classList.toggle('real', isReal);
+  put($('desk-name'), isReal ? 'Real Money' : 'Paper Desk'); put($('simulated'), isReal ? 'REAL MONEY' : 'SIMULATED');
+  playing = false; $('player').hidden = true;
+  if (isReal) return real.open();
+  real.close();
+  for (const id of ['balance', 'day']) put($(id), id === 'day' ? 'Loading' : '—');          // never the other tab's numbers
+  for (const id of ['last', 'tally', 'clock', 'opened']) put($(id), id === 'tally' ? '\u00a0' : '');
+  try {
+    const [data] = await Promise.all([load(name), desk ||= startDesk().catch(e => { desk = null; throw e; })]);
+    if (name !== tab()) return;                       // another tab was pressed while this one loaded
+    setAccount(data); pin = null;
+    go(name === 'replay' && !calm ? account.start : account.end);
+    const [since, until] = [account.start, account.end].map(i => (coins.BTC.t0 + (i + 1) * step) * 1000);
+    put($('note'), name === 'replay' ? 'Real prices, simulated trades. The rules were frozen before this period was looked at.'
+      : account.events.some(e => e.kind === 'BUY') ? `Running forward since ${asDay.format(since)}. Prices through ${asStamp.format(until)} UTC.`
+      : `Opened ${asDay.format(since)}. Prices through ${asStamp.format(until)} UTC. Nothing has passed all 12 checks yet.`);
+    if (name === 'replay' && !calm) play(true); icon(); wake();
+  } catch (e) {
+    console.error(e);
+    put($('note'), 'The dashboard could not start: ' + e.message + '. Run “python -m desk update” first.');
+  }
 }
 
-try {
-  const g = $('logo').getContext('2d'); head(g, 64, 72, 33, '#f7dd3b', [.4, 0]);
-  const list = await load('candles', n => put($('note'), `Loading prices… ${(n / 1e6).toFixed(1)} MB`));
+// Two megabytes of prices, read once and only when a tab needs them.
+async function startDesk() {
+  const list = await load('candles', n => { if (tab() !== 'live') put($('note'), `Loading prices… ${(n / 1e6).toFixed(1)} MB`); });
   coins = Object.fromEntries(list.map(c => [c.symbol, c])); symbols = list.map(c => c.symbol); step = list[0].step;
   for (const c of list) {
     c.c.forEach((v, i) => { if (v === null) c.o[i] = c.h[i] = c.l[i] = c.c[i] = c.c[i - 1]; });       // a missing candle is drawn flat
@@ -299,16 +314,16 @@ try {
   }
   scanner = new Scanner($('radar'), setPin); race = new Race($('race'));
   chartA = new Candles($('chart-a')); chartB = new Candles($('chart-b')); profit = new Profit($('profit'));
-  buildRows(); await show();
-  load('evidence').then(drawEvidence);
+  buildRows(); load('evidence').then(drawEvidence);
   $('play').onclick = () => play(!playing);
   $('speed').onclick = () => { speed = (speed + 1) % 3; put($('speed'), SPEEDS[speed][0]); };
   $('seek').oninput = e => go(+e.target.value);
-  addEventListener('hashchange', show);
-  addEventListener('keydown', e => { if (e.code === 'Space' && !/^(BUTTON|INPUT|A|OL)$/.test(e.target.tagName)) { e.preventDefault(); play(!playing); } });
+  addEventListener('keydown', e => { if (e.code === 'Space' && tab() !== 'live' && !/^(BUTTON|INPUT|A|OL)$/.test(e.target.tagName)) { e.preventDefault(); play(!playing); } });
   setInterval(async () => { if (tab() === 'paper' && !document.hidden) { const p = await load('paper').catch(() => null); if (p && p.equity.length !== account.equity.length) location.reload(); } }, 300000);
-  requestAnimationFrame(frame);
-} catch (e) {
-  put($('note'), 'The dashboard could not start: ' + e.message + '. Run “python -m desk update” first.');
-  console.error(e);
 }
+
+head($('logo').getContext('2d'), 64, 72, 33, '#f7dd3b', [.4, 0]);
+book = await load('live').catch(() => null);
+if (book) { real.prepare(book); $('tab-live').hidden = false; }
+addEventListener('hashchange', show);
+show();

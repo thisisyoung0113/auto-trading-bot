@@ -3,16 +3,27 @@ import { C, price, money, surface } from './draw.js';
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const full = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
 
-export class Candles {
+// A canvas that redraws itself and shows a reading under the pointer.
+class Plot {
   constructor(plot) {
     this.tip = plot.querySelector('.tip');
     this.canvas = plot.querySelector('canvas');
     this.s = surface(this.canvas, () => this.last && this.draw(this.last));
-    const move = e => { this.x = e.offsetX; this.last && this.draw(this.last); };
+    const move = e => { if (this.last) { this.x = e.offsetX; this.draw(this.last); } };
     this.canvas.addEventListener('pointermove', move); this.canvas.addEventListener('pointerdown', move);
-    this.canvas.addEventListener('pointerleave', () => { this.x = null; this.tip.hidden = true; this.last && this.draw(this.last); });
+    const out = () => { if (this.x != null) { this.x = null; this.tip.hidden = true; this.draw(this.last); } };
+    // After a tap the reading stays until a tap elsewhere. A finger that starts to scroll cancels it.
+    this.canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') out(); });
+    this.canvas.addEventListener('pointercancel', out); addEventListener('pointerdown', e => { if (e.target !== this.canvas) out(); });
   }
+  say(x, text) {
+    const { w } = this.s;
+    this.tip.hidden = false; this.tip.textContent = text;
+    this.tip.style.left = x > w / 2 ? 'auto' : `${x + 12}px`; this.tip.style.right = x > w / 2 ? `${w - x + 12}px` : 'auto';
+  }
+}
 
+export class Candles extends Plot {
   // d: { coin, k, events, position }
   draw(d) {
     this.last = d;
@@ -100,9 +111,83 @@ export class Candles {
     if (this.x != null) {
       const i = Math.max(from, Math.min(k, from + Math.floor((this.x - 10) / slot))), x = X(i);
       g.strokeStyle = '#ffffff55'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, roof); g.lineTo(x, h - foot); g.stroke();
-      this.tip.hidden = false;
-      this.tip.textContent = `${full.format((coin.t0 + i * coin.step) * 1000)} UTC\nOpen   ${price(coin.o[i])}\nHigh   ${price(coin.h[i])}\nLow    ${price(coin.l[i])}\nClose  ${price(coin.c[i])}\nTraded $${Math.round(coin.v[i])}M`;
-      this.tip.style.left = x > w / 2 ? 'auto' : `${x + 12}px`; this.tip.style.right = x > w / 2 ? `${w - x + 12}px` : 'auto';
+      this.say(x, `${full.format((coin.t0 + i * coin.step) * 1000)} UTC\nOpen   ${price(coin.o[i])}\nHigh   ${price(coin.h[i])}\nLow    ${price(coin.l[i])}\nClose  ${price(coin.c[i])}\nTraded $${Math.round(coin.v[i])}M`);
+    }
+  }
+}
+
+// Lines over time, for the real-money tab.
+export class Lines extends Plot {
+  // d: { span: [from, to], ticks: [{ x, text }], lines: [{ x, v, color, width, dash }], area: { x, low, high }, label: v => text,
+  //      base: v, tags: [{ x, v, text, color }], marks: [{ x, v, text, color }], strip: [{ from, to, color }], tip: x => ({ x, text }) }
+  // A tag without an x sits in the margin, level with its value.
+  draw(d) {
+    this.last = d;
+    const { s } = this;
+    if (!s.w || !s.visible) return;
+    const g = s.begin(), { w, h } = s, left = 10, right = 58, roof = 16, foot = d.strip ? 40 : 28, [from, to] = d.span;
+    const X = x => left + (x - from) / (to - from) * (w - left - right);
+    let lo = Infinity, hi = -Infinity;
+    for (const [x, v] of [...d.lines.map(l => [l.x, l.v]), ...(d.area ? [[d.area.x, d.area.low], [d.area.x, d.area.high]] : [])])
+      v.forEach((y, i) => { if (y != null && x[i] >= from && x[i] <= to) { lo = Math.min(lo, y); hi = Math.max(hi, y); } });
+    const pad = (hi - lo) * .07 || 1; lo -= pad; hi += pad;
+    const Y = v => roof + (hi - v) / (hi - lo) * (h - foot - roof);
+
+    // grid and axes
+    g.textBaseline = 'middle'; g.lineWidth = 1; g.font = '11px "JetBrains Mono", monospace';
+    const step = [.5, 1, 2, 5, 10, 20, 50, 100, 200].find(n => (hi - lo) / n <= 6) ?? 500, gutter = d.tags.filter(t => t.x == null || X(t.x) > w - right - 24).map(t => Y(t.v));
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+      const y = Math.round(Y(v)) + .5; g.strokeStyle = '#1c1c1f'; g.beginPath(); g.moveTo(left, y); g.lineTo(w - right, y); g.stroke();
+      if (gutter.every(t => Math.abs(t - y) > 16)) { g.fillStyle = C.faint; g.textAlign = 'right'; g.fillText(d.label(v), w - 8, y); }
+    }
+    g.textAlign = 'center'; g.fillStyle = C.dim;
+    let edge = 0;                                                             // a label that would touch the one before it is left out
+    for (const t of d.ticks) {
+      const half = g.measureText(t.text).width / 2, x = Math.max(left + half, X(t.x));
+      if (X(t.x) < left || x + half > w - right + 24 || x - half < edge) continue;
+      g.fillText(t.text, x, h - 11); edge = x + half + 9;
+    }
+    for (const p of d.strip ?? []) { g.fillStyle = p.color; g.fillRect(X(p.from), h - foot + 6, Math.max(1, X(p.to) - X(p.from)), 7); }
+
+    // range, base and lines
+    g.save(); g.beginPath(); g.rect(left - 4, 0, w - left - right + 8, h - foot + 4); g.clip();
+    if (d.area) {
+      const { x, low, high } = d.area;
+      g.fillStyle = '#f4f3ee12'; g.beginPath(); x.forEach((t, i) => { if (high[i] != null) g.lineTo(X(t), Y(high[i])); });
+      for (let i = x.length - 1; i >= 0; i--) if (low[i] != null) g.lineTo(X(x[i]), Y(low[i]));
+      g.fill();
+    }
+    if (d.base) { g.strokeStyle = '#55555c'; g.setLineDash([3, 4]); g.beginPath(); g.moveTo(left, Y(d.base)); g.lineTo(w - right, Y(d.base)); g.stroke(); g.setLineDash([]); }
+    for (const l of d.lines) {
+      g.strokeStyle = l.color; g.lineWidth = l.width; g.lineJoin = 'round'; g.setLineDash(l.dash ?? []); g.beginPath();
+      l.v.forEach((v, i) => { if (v != null) g.lineTo(X(l.x[i]), Y(v)); });
+      g.stroke(); g.setLineDash([]);
+    }
+    g.restore();
+
+    const box = (x, y, text, color, align) => {
+      g.font = '600 11.5px "JetBrains Mono", monospace';
+      const tw = g.measureText(text).width + 12; x = Math.max(left, Math.min(w - tw - 2, align === 'center' ? x - tw / 2 : x));
+      g.fillStyle = color; g.beginPath(); g.roundRect(x, y - 10, tw, 20, 4); g.fill();
+      g.fillStyle = '#160f02'; g.textAlign = 'left'; g.fillText(text, x + 6, y + .5);
+    };
+    for (const m of d.marks ?? []) {
+      const x = X(m.x), y = Y(m.v), up = y > roof + 40 ? -1 : 1;
+      g.strokeStyle = m.color; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + up * 20); g.stroke();
+      g.fillStyle = m.color; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill();
+      box(x, y + up * 28, m.text, m.color, 'center');
+    }
+    for (const t of d.tags) {
+      const y = Math.max(12, Math.min(h - foot, Y(t.v)));
+      if (t.x != null) { g.fillStyle = t.color; g.strokeStyle = C.panel; g.lineWidth = 2; g.beginPath(); g.arc(X(t.x), Y(t.v), 5, 0, 7); g.fill(); g.stroke(); }
+      if (t.text) box(t.x == null ? w - right + 3 : X(t.x) + 11, y, t.text, t.color);
+    }
+
+    // reading under the pointer
+    if (this.x != null) {
+      const at = d.tip(Math.max(from, Math.min(to, from + (this.x - left) / (w - left - right) * (to - from)))), x = X(at.x);
+      g.strokeStyle = '#ffffff55'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, roof); g.lineTo(x, h - foot); g.stroke();
+      this.say(x, at.text);
     }
   }
 }

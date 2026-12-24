@@ -1,4 +1,10 @@
-// Shared drawing helpers: canvas sizing, colours, and the robot.
+// Shared helpers: page elements, canvas sizing, colours, and the robot.
+
+export const $ = id => document.getElementById(id);
+export const put = (el, v) => { if (el.textContent !== String(v)) el.textContent = v; };
+export const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+export const badge = (s, color = COLORS[s]) => { const b = el('span', 'badge', s.slice(0, 2)); b.ariaHidden = 'true'; b.style.background = color; return b; };
+export const sign = v => (v < 0 ? 'down' : 'up');
 
 export const COLORS = {
   BTC: '#f7a823', ETH: '#f3e9b8', SOL: '#f0675a', XRP: '#e9c46a', DOGE: '#f7dd3b',
